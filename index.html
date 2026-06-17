@@ -1071,6 +1071,76 @@
       color: var(--muted);
     }
 
+    .resource-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .resource-link {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f8fafb;
+      padding: 12px;
+    }
+
+    .resource-link b {
+      display: block;
+      color: var(--teal);
+      line-height: 1.3;
+    }
+
+    .resource-link span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 780;
+      color: #7c2820;
+      border: 1px solid rgba(207, 79, 66, 0.28);
+      background: var(--coral-soft);
+      margin-bottom: 12px;
+    }
+
+    .deploy-matrix {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 22px;
+    }
+
+    .deploy-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 18px;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+      min-height: 240px;
+    }
+
+    .deploy-card .level {
+      display: inline-block;
+      border-radius: 8px;
+      background: var(--teal-soft);
+      border: 1px solid rgba(14, 124, 123, 0.25);
+      color: #075654;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-family: var(--mono);
+      margin-bottom: 12px;
+    }
+
     .slide-detail-list {
       margin-top: 28px;
       display: grid;
@@ -1212,6 +1282,7 @@
       .grid-4,
       .roadmap,
       .story-board,
+      .deploy-matrix,
       .slide-gallery {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -1261,6 +1332,7 @@
       .grid-4,
       .roadmap,
       .story-board,
+      .deploy-matrix,
       .slide-gallery {
         grid-template-columns: 1fr;
       }
@@ -1335,6 +1407,7 @@
         <a href="#detection">检测</a>
         <a href="#deployment">部署</a>
         <a href="#evaluation">效果</a>
+        <a href="#resources">资源</a>
         <a href="#future">展望</a>
       </nav>
     </div>
@@ -2350,10 +2423,144 @@
       </div>
     </section>
 
+    <section class="section" id="resources">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">08 / 源码、链接与可部署方案</p>
+          <h2>官方资料已公开，但未发现 Harp 的官方开源实现</h2>
+        </div>
+        <p class="section-lede">
+          我检索了 USENIX 页面、NSDI 26 technical sessions、GitHub 公开仓库和腾讯云团队相关页面。能确认的是论文、PDF、slides 和团队介绍页；截至 2026-06-17，未发现这篇 Harp/HARP Tunnel 的官方源码仓库。
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card tone-teal">
+          <h3>官方论文资料</h3>
+          <p>
+            USENIX 页面提供论文条目、BibTeX、PDF 和 slides。页面摘要也明确写到 Harp 已在 Tencent Cloud 部署两年以上，并能把 VPC outage time 降低 78.71%-99.97%。
+          </p>
+          <div class="resource-list">
+            <a class="resource-link" href="https://www.usenix.org/conference/nsdi26/presentation/hu-jiayu">
+              <b>USENIX 论文主页</b>
+              <span>https://www.usenix.org/conference/nsdi26/presentation/hu-jiayu</span>
+            </a>
+            <a class="resource-link" href="https://www.usenix.org/system/files/nsdi26-hu-jiayu.pdf">
+              <b>官方论文 PDF</b>
+              <span>https://www.usenix.org/system/files/nsdi26-hu-jiayu.pdf</span>
+            </a>
+            <a class="resource-link" href="https://www.usenix.org/system/files/nsdi26_slides-hu-jiayu.pdf">
+              <b>官方 Slides PDF</b>
+              <span>https://www.usenix.org/system/files/nsdi26_slides-hu-jiayu.pdf</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="card tone-coral">
+          <span class="status-pill">未发现官方 Harp 源码</span>
+          <h3>开源状态判断</h3>
+          <p>
+            USENIX Harp 页面只列出 paper/slides/video 这类 open access media，没有 artifact 或 code 链接；GitHub 仓库搜索精确题名也没有命中。
+          </p>
+          <p>
+            搜到的 `TencentCloud/CubeSandbox` 是腾讯云 IaaS 团队另一个开源项目。团队页面同时提到 HARP Protocol Stack 和 HARP Tunnel，但 CubeSandbox 不是 Harp Tunnel 的实现代码。
+          </p>
+          <div class="resource-list">
+            <a class="resource-link" href="https://cubesandbox.com/about-us.html">
+              <b>腾讯云 IaaS 团队介绍页</b>
+              <span>页面提到 HARP Tunnel 及 NSDI 26 Harp 论文</span>
+            </a>
+            <a class="resource-link" href="https://github.com/tencentcloud/CubeSandbox">
+              <b>相关团队开源项目：CubeSandbox</b>
+              <span>https://github.com/tencentcloud/CubeSandbox</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="card tone-violet">
+          <h3>相关背景链接</h3>
+          <p>
+            这些链接有助于追论文上下文：NSDI 26 会议列表能看到 Harp 所在 session；作者主页可确认论文条目；腾讯云团队页给出 HARP Tunnel 的产品化语境。
+          </p>
+          <div class="resource-list">
+            <a class="resource-link" href="https://www.usenix.org/conference/nsdi26/technical-sessions">
+              <b>NSDI 26 Technical Sessions</b>
+              <span>https://www.usenix.org/conference/nsdi26/technical-sessions</span>
+            </a>
+            <a class="resource-link" href="https://kay21s.github.io/">
+              <b>Kai Zhang 作者主页</b>
+              <span>https://kay21s.github.io/</span>
+            </a>
+            <a class="resource-link" href="https://piedpiperg.github.io/harp-paper-explainer/">
+              <b>本解读网页</b>
+              <span>https://piedpiperg.github.io/harp-paper-explainer/</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="deploy-matrix" aria-label="可部署或可复现实验方案">
+        <div class="deploy-card">
+          <span class="level">Level 0</span>
+          <h3>静态讲解部署</h3>
+          <p>
+            当前页面已通过 GitHub Pages 部署，适合论文组会、实验前置讨论和设计文档入口。
+          </p>
+          <div class="tag-list">
+            <span class="tag">GitHub Pages</span>
+            <span class="tag">zero backend</span>
+            <span class="tag">paper reading</span>
+          </div>
+        </div>
+        <div class="deploy-card">
+          <span class="level">Level 1</span>
+          <h3>离散事件仿真</h3>
+          <p>
+            用 Python/NS-3 写 Clos 拓扑、ECMP hash、path pool、probe/reply 和故障注入，先复现实验曲线和参数 trade-off。
+          </p>
+          <div class="tag-list">
+            <span class="tag">path pool size</span>
+            <span class="tag">M*C</span>
+            <span class="tag">P50/P99</span>
+          </div>
+        </div>
+        <div class="deploy-card">
+          <span class="level">Level 2</span>
+          <h3>Mininet / containerlab 原型</h3>
+          <p>
+            用 network namespace 和 OVS 构造小型 ECMP underlay，VXLAN tunnel 模拟 VPC overlay，控制 UDP source port 验证 reroute。
+          </p>
+          <div class="tag-list">
+            <span class="tag">OVS ECMP</span>
+            <span class="tag">VXLAN</span>
+            <span class="tag">fault injection</span>
+          </div>
+        </div>
+        <div class="deploy-card">
+          <span class="level">Level 3</span>
+          <h3>Linux/OVS 数据面原型</h3>
+          <p>
+            在 lab server 上用 eBPF TC、XDP、DPDK 或 OVS userspace 承载 probe header 和 SPORT rewrite。这个方向更接近 Harp，但工程量明显更大。
+          </p>
+          <div class="tag-list">
+            <span class="tag">eBPF/TC</span>
+            <span class="tag">DPDK/OVS</span>
+            <span class="tag">NSH-like header</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top: 22px;">
+        <p>
+          不建议把论文方案直接称为“可生产部署”：真实 Harp 依赖腾讯云 VPC agent/virtual switch、交换机 ECMP 配置/seed、路径池离线计算、生产监控和运维闭环。对我们后续实验而言，最现实的路线是先做 Level 1 仿真，再做 Level 2 小型 emulation，最后视需要推进到 eBPF/OVS 原型。
+        </p>
+      </div>
+    </section>
+
     <section class="section" id="future">
       <div class="section-head">
         <div>
-          <p class="section-kicker">08 / 局限、展望与后续实验路线</p>
+          <p class="section-kicker">09 / 局限、展望与后续实验路线</p>
           <h2>未来可以围绕“更准的路径状态”和“更广的路径控制”继续展开</h2>
         </div>
         <p class="section-lede">
