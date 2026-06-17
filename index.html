@@ -1,0 +1,2466 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Harp 论文图文解读 - VPC 网络故障检测与重路由</title>
+  <style>
+    :root {
+      --ink: #1e2529;
+      --muted: #5d6972;
+      --subtle: #eef1f3;
+      --paper: #fbfcfc;
+      --panel: #ffffff;
+      --teal: #0e7c7b;
+      --teal-soft: #dff3f0;
+      --coral: #cf4f42;
+      --coral-soft: #fae8e4;
+      --amber: #b7791f;
+      --amber-soft: #fff2d4;
+      --green: #27845f;
+      --green-soft: #e0f3e9;
+      --violet: #6d5bd0;
+      --violet-soft: #ece9ff;
+      --line: #d5dde2;
+      --shadow: 0 14px 32px rgba(30, 37, 41, 0.08);
+      --radius: 8px;
+      --max: 1180px;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.62;
+      letter-spacing: 0;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(213, 221, 226, 0.86);
+      background: rgba(251, 252, 252, 0.92);
+      backdrop-filter: blur(14px);
+    }
+
+    .topbar-inner {
+      width: min(var(--max), calc(100vw - 40px));
+      margin: 0 auto;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 190px;
+      font-weight: 750;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background:
+        linear-gradient(90deg, transparent 48%, rgba(255,255,255,0.9) 48% 56%, transparent 56%),
+        var(--teal);
+      border: 1px solid rgba(14, 124, 123, 0.34);
+      box-shadow: inset 0 -8px 0 rgba(0, 0, 0, 0.08);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: var(--muted);
+      font-size: 14px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+    }
+
+    .nav a {
+      padding: 20px 0;
+      border-bottom: 2px solid transparent;
+    }
+
+    .nav a:hover {
+      color: var(--ink);
+      border-color: var(--teal);
+    }
+
+    .hero {
+      background: #f4f7f8;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero-inner {
+      width: min(var(--max), calc(100vw - 40px));
+      margin: 0 auto;
+      padding: 70px 0 34px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(420px, 0.98fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      margin: 0 0 16px;
+      color: var(--teal);
+      font-size: 14px;
+      font-weight: 760;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.14;
+      letter-spacing: 0;
+    }
+
+    h1 {
+      max-width: 820px;
+      font-size: clamp(42px, 5vw, 70px);
+      font-weight: 820;
+    }
+
+    .hero-copy {
+      max-width: 720px;
+      margin: 24px 0 0;
+      color: #37424a;
+      font-size: 18px;
+    }
+
+    .hero-facts {
+      margin-top: 34px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 12px;
+    }
+
+    .fact {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      padding: 16px;
+      min-height: 104px;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+    }
+
+    .fact strong {
+      display: block;
+      font-size: 25px;
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .fact span {
+      display: block;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.42;
+    }
+
+    .hero-visual {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      padding: 22px;
+    }
+
+    .hero-visual h2 {
+      font-size: 18px;
+      margin-bottom: 4px;
+    }
+
+    .hero-visual p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .failover-map {
+      position: relative;
+      min-height: 390px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background:
+        linear-gradient(#f9fbfb 1px, transparent 1px),
+        linear-gradient(90deg, #f9fbfb 1px, transparent 1px),
+        #ffffff;
+      background-size: 28px 28px;
+    }
+
+    .node {
+      position: absolute;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font-weight: 740;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(30, 37, 41, 0.08);
+    }
+
+    .node.host {
+      width: 110px;
+      height: 62px;
+    }
+
+    .node.switch {
+      width: 86px;
+      height: 46px;
+      background: #f9fbfb;
+    }
+
+    .n-src { left: 24px; top: 164px; border-color: rgba(14, 124, 123, 0.45); }
+    .n-dst { right: 24px; top: 164px; border-color: rgba(39, 132, 95, 0.45); }
+    .n-l1 { left: 164px; top: 86px; }
+    .n-l2 { left: 164px; top: 250px; }
+    .n-s1 { left: calc(50% - 43px); top: 62px; }
+    .n-s2 { left: calc(50% - 43px); top: 169px; border-color: rgba(207,79,66,0.55); }
+    .n-s3 { left: calc(50% - 43px); top: 277px; }
+    .n-r1 { right: 164px; top: 86px; }
+    .n-r2 { right: 164px; top: 250px; }
+
+    .path-line {
+      position: absolute;
+      height: 4px;
+      border-radius: 2px;
+      transform-origin: left center;
+      background: var(--line);
+      opacity: 0.95;
+    }
+
+    .path-line.ok { background: var(--green); }
+    .path-line.warn { background: var(--amber); }
+    .path-line.bad { background: var(--coral); }
+    .p1 { left: 127px; top: 177px; width: 108px; transform: rotate(-31deg); }
+    .p2 { left: 127px; top: 208px; width: 108px; transform: rotate(31deg); }
+    .p3 { left: 248px; top: 109px; width: 155px; transform: rotate(-9deg); }
+    .p4 { left: 248px; top: 273px; width: 155px; transform: rotate(9deg); }
+    .p5 { left: 246px; top: 199px; width: 150px; transform: rotate(0deg); }
+    .p6 { right: 248px; top: 109px; width: 155px; transform: rotate(9deg); }
+    .p7 { right: 248px; top: 273px; width: 155px; transform: rotate(-9deg); }
+    .p8 { right: 246px; top: 199px; width: 150px; transform: rotate(0deg); }
+    .p9 { right: 127px; top: 177px; width: 108px; transform: rotate(31deg); }
+    .p10 { right: 127px; top: 208px; width: 108px; transform: rotate(-31deg); }
+
+    .probe-chip {
+      position: absolute;
+      left: 47%;
+      top: 128px;
+      border: 1px solid rgba(14, 124, 123, 0.35);
+      border-radius: 8px;
+      background: var(--teal-soft);
+      color: #075654;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: var(--mono);
+      box-shadow: 0 8px 16px rgba(14, 124, 123, 0.10);
+    }
+
+    .reroute-chip {
+      position: absolute;
+      left: 46%;
+      bottom: 28px;
+      border: 1px solid rgba(39, 132, 95, 0.35);
+      border-radius: 8px;
+      background: var(--green-soft);
+      color: #185b41;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-swatch {
+      width: 22px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line);
+    }
+
+    .legend-swatch.ok { background: var(--green); }
+    .legend-swatch.bad { background: var(--coral); }
+    .legend-swatch.warn { background: var(--amber); }
+
+    main {
+      width: min(var(--max), calc(100vw - 40px));
+      margin: 0 auto;
+    }
+
+    .section {
+      padding: 74px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section:last-child {
+      border-bottom: 0;
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: minmax(0, 0.82fr) minmax(280px, 0.38fr);
+      gap: 34px;
+      align-items: end;
+      margin-bottom: 32px;
+    }
+
+    .section-kicker {
+      margin: 0 0 12px;
+      color: var(--teal);
+      font-weight: 760;
+      font-size: 14px;
+    }
+
+    h2 {
+      font-size: clamp(30px, 3.2vw, 46px);
+      font-weight: 820;
+    }
+
+    .section-lede {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    h3 {
+      font-size: 21px;
+      margin-bottom: 12px;
+      font-weight: 780;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      padding: 22px;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+    }
+
+    .card p:last-child,
+    .note p:last-child {
+      margin-bottom: 0;
+    }
+
+    .tone-teal { border-top: 4px solid var(--teal); }
+    .tone-coral { border-top: 4px solid var(--coral); }
+    .tone-amber { border-top: 4px solid var(--amber); }
+    .tone-green { border-top: 4px solid var(--green); }
+    .tone-violet { border-top: 4px solid var(--violet); }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 18px;
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 25px;
+      line-height: 1.06;
+    }
+
+    .metric span {
+      display: block;
+      color: var(--muted);
+      margin-top: 8px;
+      font-size: 13px;
+    }
+
+    .vpc-diagram {
+      min-height: 350px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 22px;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 18px;
+    }
+
+    .packet-stack {
+      display: grid;
+      gap: 10px;
+    }
+
+    .packet-row {
+      display: grid;
+      grid-template-columns: 100px repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .packet-label {
+      color: var(--muted);
+      font-weight: 680;
+      padding-top: 10px;
+      font-size: 13px;
+    }
+
+    .packet-cell {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #f8fafb;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.25;
+    }
+
+    .packet-cell.hot {
+      background: var(--teal-soft);
+      border-color: rgba(14, 124, 123, 0.42);
+      color: #075654;
+      font-weight: 720;
+    }
+
+    .packet-cell.vm {
+      background: var(--violet-soft);
+      border-color: rgba(109, 91, 208, 0.35);
+    }
+
+    .donut-wrap {
+      display: grid;
+      grid-template-columns: 210px 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .donut {
+      width: 210px;
+      height: 210px;
+      border-radius: 50%;
+      background:
+        conic-gradient(
+          var(--teal) 0 31%,
+          var(--coral) 31% 60%,
+          var(--amber) 60% 71%,
+          var(--green) 71% 94%,
+          var(--violet) 94% 100%
+        );
+      position: relative;
+      box-shadow: inset 0 0 0 1px rgba(30, 37, 41, 0.08);
+    }
+
+    .donut::after {
+      content: "94%\A switch";
+      white-space: pre;
+      position: absolute;
+      inset: 48px;
+      border-radius: 50%;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: var(--ink);
+      font-weight: 820;
+      line-height: 1.1;
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+
+    .legend-list {
+      display: grid;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .legend-list b {
+      color: var(--ink);
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .dot.teal { background: var(--teal); }
+    .dot.coral { background: var(--coral); }
+    .dot.amber { background: var(--amber); }
+    .dot.green { background: var(--green); }
+    .dot.violet { background: var(--violet); }
+
+    .method-step {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      gap: 16px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .method-step:last-child {
+      border-bottom: 0;
+    }
+
+    .step-no {
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      border: 1px solid rgba(14, 124, 123, 0.3);
+      background: var(--teal-soft);
+      display: grid;
+      place-items: center;
+      color: #075654;
+      font-weight: 820;
+    }
+
+    .formula {
+      margin: 14px 0 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f8fafb;
+      padding: 15px;
+      font-family: var(--mono);
+      color: #273036;
+      overflow-x: auto;
+      font-size: 13px;
+    }
+
+    .ecmp-lab {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 20px;
+      min-height: 520px;
+    }
+
+    .ecmp-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .ecmp-title span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .ecmp-stage {
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .mini-topology {
+      min-height: 320px;
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfcfc;
+      overflow: hidden;
+    }
+
+    .mini-node {
+      position: absolute;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 750;
+      font-size: 12px;
+      width: 70px;
+      height: 40px;
+      z-index: 2;
+    }
+
+    .mini-host {
+      width: 94px;
+      height: 50px;
+      background: var(--teal-soft);
+      border-color: rgba(14, 124, 123, 0.35);
+    }
+
+    .mh-a { left: 30px; bottom: 22px; }
+    .mh-b { right: 30px; bottom: 22px; }
+    .ml-1 { left: 150px; bottom: 84px; }
+    .ml-2 { right: 150px; bottom: 84px; }
+    .ms-1 { left: 210px; top: 54px; }
+    .ms-2 { left: calc(50% - 35px); top: 54px; }
+    .ms-3 { right: 210px; top: 54px; }
+
+    .mini-line {
+      position: absolute;
+      height: 3px;
+      border-radius: 2px;
+      background: #b8c4cb;
+      transform-origin: left center;
+      z-index: 1;
+    }
+
+    .mini-line.hot { background: var(--teal); }
+    .mini-line.alt { background: var(--amber); }
+    .mini-line.bad { background: var(--coral); }
+    .ml-a1 { left: 118px; bottom: 76px; width: 68px; transform: rotate(-24deg); }
+    .ml-a2 { left: 216px; bottom: 119px; width: 112px; transform: rotate(-43deg); }
+    .ml-a3 { left: 216px; bottom: 119px; width: 160px; transform: rotate(-18deg); }
+    .ml-a4 { left: 216px; bottom: 119px; width: 230px; transform: rotate(-10deg); }
+    .ml-b1 { right: 118px; bottom: 76px; width: 68px; transform: rotate(24deg); }
+    .ml-b2 { right: 216px; bottom: 119px; width: 112px; transform: rotate(43deg); }
+    .ml-b3 { right: 216px; bottom: 119px; width: 160px; transform: rotate(18deg); }
+    .ml-b4 { right: 216px; bottom: 119px; width: 230px; transform: rotate(10deg); }
+
+    .port-table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+      overflow: hidden;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+    }
+
+    .port-table th,
+    .port-table td {
+      padding: 10px 9px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .port-table th {
+      background: #f1f5f6;
+      font-size: 12px;
+      color: #39434a;
+    }
+
+    .port-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .code {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #334049;
+    }
+
+    .flow-visual {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 22px;
+    }
+
+    .flow-grid {
+      display: grid;
+      grid-template-columns: 170px 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .flow-list,
+    .offset-list,
+    .path-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .flow-pill,
+    .offset-row,
+    .path-row {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f9fbfb;
+      padding: 10px 12px;
+      min-height: 42px;
+      font-family: var(--mono);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .path-row.good {
+      background: var(--green-soft);
+      border-color: rgba(39, 132, 95, 0.35);
+    }
+
+    .path-row.bad {
+      background: var(--coral-soft);
+      border-color: rgba(207, 79, 66, 0.35);
+      color: #7c2820;
+    }
+
+    .arrow-note {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .timeline {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 22px;
+    }
+
+    .lanes {
+      position: relative;
+      min-height: 360px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfcfc;
+      overflow: hidden;
+    }
+
+    .lane-title {
+      position: absolute;
+      top: 18px;
+      font-weight: 800;
+      color: #2d3740;
+    }
+
+    .lane-title.src { left: 36px; }
+    .lane-title.dst { right: 36px; }
+
+    .lane {
+      position: absolute;
+      top: 58px;
+      bottom: 28px;
+      width: 2px;
+      background: #9aa8b1;
+    }
+
+    .lane.src { left: 78px; }
+    .lane.dst { right: 78px; }
+
+    .msg {
+      position: absolute;
+      height: 3px;
+      background: var(--teal);
+      transform-origin: left center;
+    }
+
+    .msg::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      top: -4px;
+      border-left: 8px solid currentColor;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      color: inherit;
+    }
+
+    .msg.reply {
+      background: var(--green);
+      color: var(--green);
+    }
+
+    .msg.bad {
+      background: var(--coral);
+      color: var(--coral);
+      opacity: 0.85;
+    }
+
+    .msg-label {
+      position: absolute;
+      transform: translateY(-20px);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #334049;
+      white-space: nowrap;
+    }
+
+    .m1 { left: 80px; top: 94px; width: calc(100% - 160px); }
+    .m2 { left: 80px; top: 145px; width: calc(100% - 160px); }
+    .m3 { left: 80px; top: 198px; width: calc(100% - 160px); }
+    .m4 { right: 80px; top: 260px; width: calc(100% - 160px); transform: rotate(180deg); }
+    .m5 { left: 80px; top: 307px; width: calc(100% - 160px); background: var(--amber); color: var(--amber); }
+
+    .lab1 { left: 110px; top: 94px; }
+    .lab2 { left: 110px; top: 145px; }
+    .lab3 { left: 110px; top: 198px; color: #7c2820; }
+    .lab4 { right: 112px; top: 260px; }
+    .lab5 { left: 110px; top: 307px; }
+
+    .window {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: 18px;
+      height: 54px;
+      border: 1px dashed rgba(109, 91, 208, 0.6);
+      border-radius: 7px;
+      background: rgba(236, 233, 255, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #5144aa;
+      font-weight: 750;
+      font-size: 13px;
+    }
+
+    .result-band {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 20px;
+    }
+
+    .result-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 18px;
+    }
+
+    .bar-chart {
+      display: grid;
+      gap: 11px;
+      margin-top: 12px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 72px;
+      gap: 12px;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .bar-track {
+      height: 11px;
+      border-radius: 6px;
+      background: #e7ecef;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 6px;
+      background: var(--teal);
+    }
+
+    .bar-fill.coral { background: var(--coral); }
+    .bar-fill.amber { background: var(--amber); }
+    .bar-fill.green { background: var(--green); }
+    .bar-fill.violet { background: var(--violet); }
+
+    .evaluation-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+    }
+
+    .evaluation-table {
+      width: 100%;
+      min-width: 880px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .evaluation-table th,
+    .evaluation-table td {
+      padding: 12px 11px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .evaluation-table th {
+      background: #f0f5f5;
+      color: #2f3a41;
+      font-size: 12px;
+    }
+
+    .evaluation-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .pill {
+      display: inline-block;
+      border: 1px solid rgba(14,124,123,0.3);
+      border-radius: 8px;
+      background: var(--teal-soft);
+      color: #075654;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 720;
+    }
+
+    .note {
+      border-left: 4px solid var(--amber);
+      background: var(--amber-soft);
+      padding: 18px 20px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .slide-panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+      overflow: hidden;
+    }
+
+    .slide-panel img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #fff;
+    }
+
+    .slide-caption {
+      padding: 14px 16px 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .slide-caption b {
+      display: block;
+      margin-bottom: 4px;
+      line-height: 1.25;
+    }
+
+    .slide-caption span {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .slide-inline {
+      margin: 22px 0 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .slide-focus {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(320px, 0.55fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .story-board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .story-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 18px;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+    }
+
+    .story-card .story-no {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      background: var(--teal-soft);
+      color: #075654;
+      border: 1px solid rgba(14, 124, 123, 0.28);
+      font-weight: 820;
+    }
+
+    .story-card p {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .slide-gallery {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .gallery-intro {
+      margin-top: 24px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f8fafb;
+      color: var(--muted);
+    }
+
+    .slide-detail-list {
+      margin-top: 28px;
+      display: grid;
+      gap: 22px;
+    }
+
+    .slide-detail {
+      display: grid;
+      grid-template-columns: minmax(320px, 0.92fr) minmax(320px, 1.08fr);
+      gap: 22px;
+      align-items: start;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 18px;
+      box-shadow: 0 8px 22px rgba(30, 37, 41, 0.05);
+    }
+
+    .slide-detail img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .slide-notes h3 {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .slide-index {
+      flex: 0 0 auto;
+      width: 42px;
+      height: 32px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: #075654;
+      background: var(--teal-soft);
+      border: 1px solid rgba(14, 124, 123, 0.3);
+    }
+
+    .point-list {
+      display: grid;
+      gap: 10px;
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .point-list li {
+      display: grid;
+      grid-template-columns: 86px minmax(0, 1fr);
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .point-list b {
+      color: var(--ink);
+      font-weight: 780;
+    }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .roadmap .card {
+      min-height: 230px;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .tag {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      padding: 6px 8px;
+      color: var(--muted);
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .footer {
+      width: min(var(--max), calc(100vw - 40px));
+      margin: 0 auto;
+      padding: 28px 0 54px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .foot-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 10px;
+    }
+
+    .foot-links a {
+      color: var(--teal);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    @media (max-width: 980px) {
+      .hero-inner,
+      .section-head,
+      .grid-2,
+      .grid-3,
+      .ecmp-stage,
+      .result-band,
+      .slide-inline,
+      .slide-focus,
+      .slide-detail {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-inner {
+        padding-top: 44px;
+      }
+
+      .hero-facts,
+      .metric-row,
+      .grid-4,
+      .roadmap,
+      .story-board,
+      .slide-gallery {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .hero-visual {
+        min-width: 0;
+      }
+
+      .failover-map {
+        min-height: 350px;
+      }
+
+      .donut-wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .flow-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .packet-row {
+        grid-template-columns: 1fr;
+      }
+
+      .packet-label {
+        padding-top: 0;
+      }
+
+      .topbar-inner {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0;
+        padding: 12px 0 0;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .topbar-inner,
+      .hero-inner,
+      main,
+      .footer {
+        width: min(100% - 24px, var(--max));
+      }
+
+      .hero-facts,
+      .metric-row,
+      .grid-4,
+      .roadmap,
+      .story-board,
+      .slide-gallery {
+        grid-template-columns: 1fr;
+      }
+
+      h1 {
+        font-size: 38px;
+      }
+
+      .section {
+        padding: 52px 0;
+      }
+
+      .hero-copy {
+        font-size: 16px;
+      }
+
+      .failover-map {
+        min-height: 420px;
+      }
+
+      .node.switch,
+      .node.host {
+        transform: scale(0.82);
+      }
+
+      .n-src { left: 10px; top: 182px; }
+      .n-dst { right: 10px; top: 182px; }
+      .n-l1 { left: 104px; top: 102px; }
+      .n-l2 { left: 104px; top: 280px; }
+      .n-r1 { right: 104px; top: 102px; }
+      .n-r2 { right: 104px; top: 280px; }
+      .n-s1 { left: calc(50% - 43px); top: 54px; }
+      .n-s2 { left: calc(50% - 43px); top: 190px; }
+      .n-s3 { left: calc(50% - 43px); top: 318px; }
+
+      .path-line {
+        display: none;
+      }
+
+      .probe-chip {
+        left: 28px;
+        top: 20px;
+      }
+
+      .reroute-chip {
+        left: 28px;
+        bottom: 20px;
+      }
+
+      .bar-row {
+        grid-template-columns: 82px 1fr 54px;
+      }
+
+      .point-list li {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top" aria-label="返回顶部">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Harp 论文解读</span>
+      </a>
+      <nav class="nav" aria-label="章节导航">
+        <a href="#background">背景</a>
+        <a href="#goal">目标</a>
+        <a href="#slides">Slides</a>
+        <a href="#method">方法</a>
+        <a href="#detection">检测</a>
+        <a href="#deployment">部署</a>
+        <a href="#evaluation">效果</a>
+        <a href="#future">展望</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-inner">
+      <div>
+        <p class="eyebrow">NSDI 2026 / Tencent Cloud / VPC Availability</p>
+        <h1>Harp：在 VPC overlay 层快速绕开云网络故障</h1>
+        <p class="hero-copy">
+          这篇论文解决的是一个很现实的问题：数据中心里的 switch、链路、配置和灰色故障不可避免，
+          但租户应用希望网络在亚秒级恢复。Harp 的思路不是先定位坏设备，而是在 host 端持续知道
+          “哪些物理路径还健康”，一旦出问题就把受影响流量切走。
+        </p>
+        <div class="hero-facts" aria-label="论文核心数字">
+          <div class="fact"><strong>78.71%-99.97%</strong><span>真实故障中 VPC outage time 降低幅度</span></div>
+          <div class="fact"><strong>≤97.2ms</strong><span>8 次真实 switch 故障中的最大 P50 恢复时间</span></div>
+          <div class="fact"><strong>≤206.5ms</strong><span>最大 P75 恢复时间，接近一个 TCP RTO 量级</span></div>
+          <div class="fact"><strong>&lt;1.2%</strong><span>80K+ servers 上 Harp 平均 CPU 使用率</span></div>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Harp 快速故障绕行示意图">
+        <h2>从“故障路径”切到“健康路径”</h2>
+        <p>Harp 在 host 侧改写外层 UDP source port，改变 ECMP 选择，不需要修改租户应用。</p>
+        <div class="failover-map">
+          <div class="path-line ok p1"></div>
+          <div class="path-line ok p2"></div>
+          <div class="path-line ok p3"></div>
+          <div class="path-line warn p4"></div>
+          <div class="path-line bad p5"></div>
+          <div class="path-line ok p6"></div>
+          <div class="path-line warn p7"></div>
+          <div class="path-line bad p8"></div>
+          <div class="path-line ok p9"></div>
+          <div class="path-line ok p10"></div>
+          <div class="node host n-src">Host A<br />VMs</div>
+          <div class="node switch n-l1">Leaf</div>
+          <div class="node switch n-l2">Leaf</div>
+          <div class="node switch n-s1">Spine</div>
+          <div class="node switch n-s2">Fault</div>
+          <div class="node switch n-s3">Spine</div>
+          <div class="node switch n-r1">Leaf</div>
+          <div class="node switch n-r2">Leaf</div>
+          <div class="node host n-dst">Host B<br />VMs</div>
+          <div class="probe-chip">INSP/RPL bitmap</div>
+          <div class="reroute-chip">sport: 43318 → 52741</div>
+        </div>
+        <div class="map-legend">
+          <span class="legend-item"><span class="legend-swatch ok"></span>健康路径</span>
+          <span class="legend-item"><span class="legend-swatch bad"></span>故障路径</span>
+          <span class="legend-item"><span class="legend-swatch warn"></span>可疑/拥塞路径</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <section class="section" id="background">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">01 / 背景问题</p>
+          <h2>VPC 很灵活，但底层网络故障会穿透到租户业务</h2>
+        </div>
+        <p class="section-lede">
+          腾讯云 VPC 使用 VXLAN-GPE 这类 overlay tunnel：租户看到的是自定义私有网络，
+          物理网络看到的是 host 之间的 UDP 封装流量。故障发生在 underlay，影响却体现在 VM 的 packet loss、timeout 和 SLA 违约。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="vpc-diagram">
+          <h3>VPC overlay 与 underlay 的分层</h3>
+          <div class="packet-stack">
+            <div class="packet-row">
+              <div class="packet-label">VM packet</div>
+              <div class="packet-cell vm">Ether</div>
+              <div class="packet-cell vm">IPv4/IPv6</div>
+              <div class="packet-cell vm">TCP/UDP</div>
+              <div class="packet-cell vm">Data</div>
+              <div class="packet-cell vm">Tenant</div>
+              <div class="packet-cell vm">VPC ID</div>
+            </div>
+            <div class="packet-row">
+              <div class="packet-label">Overlay</div>
+              <div class="packet-cell">Ether</div>
+              <div class="packet-cell">IPv4</div>
+              <div class="packet-cell hot">UDP<br />SPORT</div>
+              <div class="packet-cell">VXLAN-GPE</div>
+              <div class="packet-cell">NSH</div>
+              <div class="packet-cell hot">Harp<br />Probe</div>
+            </div>
+          </div>
+          <p class="section-lede">
+            Harp 的切入点在 VPC 网络基础设施层：它不动 VM 内部协议栈，而是在外层 UDP 封装和 NSH-Harp header 上工作。
+          </p>
+        </div>
+
+        <div class="card tone-coral">
+          <h3>为什么现有方案不够用</h3>
+          <p>
+            传统物理网络诊断会收集延迟、丢包、switch counter 等指标，再定位故障设备、隔离故障路径。
+            这个流程在生产系统里经常需要数秒到数十秒；对 Redis 这类 200ms 超时敏感的业务来说太慢。
+          </p>
+          <p>
+            多路径方案也不总能直接用：MPTCP 要改传输栈，PRR 依赖 IPv6 flow label，而腾讯云有大量 legacy IPv4 设备；
+            随机换路径还可能换到另一条同样受影响的路径。
+          </p>
+          <div class="tag-list">
+            <span class="tag">physical diagnosis: slow</span>
+            <span class="tag">MPTCP: guest stack changes</span>
+            <span class="tag">PRR: IPv6 dependency</span>
+            <span class="tag">random reroute: uncertain</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-inline" aria-label="背景相关幻灯片">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-02.jpg" alt="Slide 2: Virtual Private Cloud overview" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 2 / VPC 是 Harp 的工作边界</b>
+            <span>作者先解释 VM traffic 与 overlay traffic 的分层：Harp 不进入租户 VM，而是在 VPC network infrastructure 层观察和改写封装后的流量。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-03.jpg" alt="Slide 3: Tencent Cloud network failure distribution" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 3 / 故障不是偶发小概率事件</b>
+            <span>这页把故障分布和 VPC packet drops 放在一起：switch 类故障占 94%，它们会直接造成租户业务可见的抖动、丢包和 SLA 风险。</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card">
+          <h3>腾讯云生产故障分布</h3>
+          <div class="donut-wrap">
+            <div class="donut" aria-label="故障分布环形图"></div>
+            <div class="legend-list">
+              <span><span class="dot teal"></span><b>31%</b> DCI switch</span>
+              <span><span class="dot coral"></span><b>29%</b> core switch</span>
+              <span><span class="dot amber"></span><b>11%</b> spine switch</span>
+              <span><span class="dot green"></span><b>23%</b> leaf switch</span>
+              <span><span class="dot violet"></span><b>6%</b> configuration errors</span>
+            </div>
+          </div>
+        </div>
+        <div class="card tone-amber">
+          <h3>论文里的关键需求</h3>
+          <p>
+            Harp 的目标不是替代物理网络运维系统，而是在运维系统完成定位和修复前，先让 VPC 流量恢复连通性。
+            因此它强调三个约束：快速、透明、可在现网部署。
+          </p>
+          <div class="metric-row" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+            <div class="metric"><strong>亚秒级</strong><span>恢复 VM 流量连通性</span></div>
+            <div class="metric"><strong>无硬件依赖</strong><span>不用特殊 switch/NIC 功能</span></div>
+            <div class="metric"><strong>应用透明</strong><span>TCP/UDP 等 VM 协议均可覆盖</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="goal">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">02 / 设计目标</p>
+          <h2>Harp 的核心判断：先恢复流量，再定位根因</h2>
+        </div>
+        <p class="section-lede">
+          它把“故障处理”拆成两层：Harp 在 host 端做快速绕行；传统网络运维系统继续做故障定位、根因分析和设备修复。
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card tone-teal">
+          <h3>知道路径健康状态</h3>
+          <p>
+            如果只随机换 ECMP port，可能仍然落在故障路径上。Harp 先建立 path pool，并持续监测每条已用路径是否可达。
+          </p>
+        </div>
+        <div class="card tone-green">
+          <h3>只迁移受影响流</h3>
+          <p>
+            flow mapping 表能定位哪些 flow 落在故障 path 上。恢复时只调整这些 flow 的 offset，减少乱序和不必要的扰动。
+          </p>
+        </div>
+        <div class="card tone-violet">
+          <h3>使用 VM 流量做探测</h3>
+          <p>
+            Harp 将 probe 信息嵌入已有 VM packet，避免为每个 path 额外发大量独立 probe 包，在大规模数据中心里更轻量。
+          </p>
+        </div>
+      </div>
+
+      <div class="slide-focus">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-04.jpg" alt="Slide 4: Harp's solution requirements" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 4 / 作者如何引出 Harp 的设计要求</b>
+            <span>这页把论文动机压缩成三句话：恢复要快、要能跑在 legacy network devices 上、要兼容现有云软件和租户应用。</span>
+          </figcaption>
+        </figure>
+        <div class="card tone-amber">
+          <h3>把这页翻译成实验目标</h3>
+          <p>
+            后续做实验时，可以把这三点变成约束：不使用特殊硬件能力、不修改 VM 协议栈、不依赖统一 IPv6 能力；
+            在这些限制下比较恢复时间、误判率和资源开销。
+          </p>
+          <div class="tag-list">
+            <span class="tag">sub-second recovery</span>
+            <span class="tag">legacy devices</span>
+            <span class="tag">transparent to VM</span>
+            <span class="tag">software overlay</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="slides">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">03 / 幻灯片讲解线索</p>
+          <h2>Slides 的叙事很适合当作“读论文路线图”</h2>
+        </div>
+        <p class="section-lede">
+          论文正文给完整细节，slides 则把故事压成一条清晰讲解线：先说明 VPC 与故障，再提出 Harp 的三个能力，随后展开 path control 和 in-band detection，最后用生产数据收束。
+        </p>
+      </div>
+
+      <div class="story-board">
+        <div class="story-card">
+          <div class="story-no">1</div>
+          <h3>问题舞台</h3>
+          <p>VPC overlay 承载租户网络，但 underlay switch/链路故障会造成 VM 可见丢包。</p>
+          <div class="tag-list"><span class="tag">slides 2-4</span></div>
+        </div>
+        <div class="story-card">
+          <div class="story-no">2</div>
+          <h3>系统总览</h3>
+          <p>Harp 位于 VPC infrastructure 层，监控物理路径健康，并通过改 UDP source port 重选 ECMP 路径。</p>
+          <div class="tag-list"><span class="tag">slides 5-6</span></div>
+        </div>
+        <div class="story-card">
+          <div class="story-no">3</div>
+          <h3>两项机制</h3>
+          <p>ECMP-based path control 建路径池；in-band failure detection 判断路径是否还健康。</p>
+          <div class="tag-list"><span class="tag">slides 7-15</span></div>
+        </div>
+        <div class="story-card">
+          <div class="story-no">4</div>
+          <h3>生产效果</h3>
+          <p>真实故障中恢复时间从秒级/分钟级降到毫秒/亚秒级，同时 VM TCP 指标明显改善。</p>
+          <div class="tag-list"><span class="tag">slides 16-19</span></div>
+        </div>
+      </div>
+
+      <div class="slide-inline">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-05.jpg" alt="Slide 5: Harp system overview and UDP source port reroute" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 5 / 一句话系统图</b>
+            <span>Harp 监控 physical paths；发生故障后 repath by modifying UDP SRC ports，也就是改变 ECMP selection。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-06.jpg" alt="Slide 6: Harp modules overview" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 6 / 四个模块的工作流</b>
+            <span>Path Control 建池，Flow Mapping 映射流，Failure Detection 交换 probe/reply，Failure Handling 调整路径。</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="gallery-intro">
+        下面正文里会继续穿插关键 slides。注意：页面中仍保留并增强了自绘图，包括首屏 failover 拓扑、VPC 封装分层图、rPath 构造图、flow-to-path 映射图、INSP/RPL 时序图和实验指标图；这些图用于把 slides 的局部信息组织成完整理解框架。
+      </div>
+
+      <div class="slide-detail-list" aria-label="逐页 slide 解读">
+        <article class="slide-detail">
+          <img src="assets/slides/slide-01.jpg" alt="Slide 1 title page" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">01</span>标题页：这篇工作的定位</h3>
+            <p>
+              标题直接给出研究问题：提升 Tencent Cloud VPC network availability，手段是 efficient failure detection and rerouting。
+              也就是说，论文关注的不是通用网络诊断，而是云 VPC 场景下的故障可用性恢复。
+            </p>
+            <ul class="point-list">
+              <li><b>抓重点</b><span>关键词是 VPC、failure detection、rerouting、Tencent Cloud production。</span></li>
+              <li><b>论文类型</b><span>这是生产系统论文，价值主要来自真实部署约束、工程方案和生产数据。</span></li>
+              <li><b>实验启发</b><span>后续实验要围绕“故障恢复效果”而不是只做路径控制算法本身。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-02.jpg" alt="Slide 2 VPC overview" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">02</span>VPC 背景：Harp 工作在租户网络与物理网络之间</h3>
+            <p>
+              这一页说明 VPC 的基本结构：VM 产生普通租户流量，VPC infrastructure 负责把它封装成 overlay traffic，
+              再经由 DCN 发送到另一台 host。Harp 的位置在 VPC agent / virtual switch 附近，而不是 VM 内部。
+            </p>
+            <ul class="point-list">
+              <li><b>关键对象</b><span>VM traffic 是 inner packet；overlay traffic 是外层 Ether/IP/UDP/VXLAN/NSH 封装。</span></li>
+              <li><b>设计边界</b><span>Harp 能改外层封装，例如 UDP source port 和 Harp probe header，但不改租户应用。</span></li>
+              <li><b>实验启发</b><span>复现实验至少要模拟 inner flow、outer UDP tunnel 和 ECMP underlay 三层关系。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-03.jpg" alt="Slide 3 VPC failure distribution" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">03</span>问题动机：故障分布与 SLA 风险</h3>
+            <p>
+              这一页把 VPC 架构图和腾讯云故障分布放在一起，说明 underlay network failures 会导致 VPC packet drops，
+              严重时打破云服务 SLA。switch 类故障合计占 94%，所以绕开坏路径非常有价值。
+            </p>
+            <ul class="point-list">
+              <li><b>数据含义</b><span>DCI、core、spine、leaf switch 都可能成为故障来源，影响范围和路径覆盖不同。</span></li>
+              <li><b>问题性质</b><span>故障不是单一链路 down，还包括 silent drop、拥塞、软件错误、配置错误等灰色故障。</span></li>
+              <li><b>实验启发</b><span>故障注入不应只测一种 link down，最好覆盖 core/spine/DCI、partial drop 和特定 flow drop。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-04.jpg" alt="Slide 4 Harp solution requirements" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">04</span>设计要求：为什么需要 Harp</h3>
+            <p>
+              作者把需求归纳成三点：低恢复时间、可部署在 legacy network devices 上、兼容现有软件。
+              对应的方案是 in-band failure detection、ECMP-based path control，以及把 Harp 放在 VPC infrastructure layer。
+            </p>
+            <ul class="point-list">
+              <li><b>恢复时间</b><span>Redis 等实时应用可能把 200ms 级延迟视为失败，传统诊断流程太慢。</span></li>
+              <li><b>部署约束</b><span>不能假设所有设备支持 IPv6 flow label 或特殊可编程硬件。</span></li>
+              <li><b>实验启发</b><span>基线应包括“慢诊断后恢复”和“随机多路径切换”，用来突出 Harp 的健康路径感知。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-05.jpg" alt="Slide 5 Harp system overview" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">05</span>系统总览：通过改 UDP source port 触发重选路径</h3>
+            <p>
+              这一页是 Harp 的最短解释：它监控 physical paths 的健康状态，覆盖所有 VM applications；
+              一旦路径坏了，就修改外层 UDP source port，让 ECMP 选择另一条路径。
+            </p>
+            <ul class="point-list">
+              <li><b>核心动作</b><span>repath 不是改 VM flow，而是改 tunnel 外层 SPORT。</span></li>
+              <li><b>透明性</b><span>租户看到的 TCP/UDP connection 不需要知道底层发生了路径切换。</span></li>
+              <li><b>实验启发</b><span>需要验证改 SPORT 是否真的改变 ECMP next-hop，并观察是否引入乱序或短暂丢包。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-06.jpg" alt="Slide 6 Harp modules overview" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">06</span>工作流：四个模块如何串起来</h3>
+            <p>
+              这页把 Harp 拆成 Path Control、Flow Mapping、Failure Detection 和 Failure Handling。
+              source host 和 destination host 都有 path pool 与检测模块，probe/reply 在两端之间形成闭环。
+            </p>
+            <ul class="point-list">
+              <li><b>Path Control</b><span>为每个通信 host pair 建物理路径池。</span></li>
+              <li><b>Flow Mapping</b><span>把 VM flows 分配到 path pool 中的具体路径。</span></li>
+              <li><b>实验启发</b><span>实现原型时可先做这四个模块的简化版，再逐步加入容错检测。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-07.jpg" alt="Slide 7 ECMP source port groups" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">07</span>ECMP Path Control：SPORT group 的基本思想</h3>
+            <p>
+              这一页展示 ECMP hash 的输入是五元组。对 Host A 到 Host B 的 overlay traffic 来说，SIP、DIP、DPORT、Proto 基本固定，
+              最方便改变的是 SPORT。不同 SPORT 会落到不同 ECMP bucket。
+            </p>
+            <ul class="point-list">
+              <li><b>图中含义</b><span>同一跳上，SPORT 被分成若干 group，每个 group 对应一个下一跳。</span></li>
+              <li><b>关键前提</b><span>需要知道或测出 ECMP hash 行为，才能把 port 与 next-hop 对应起来。</span></li>
+              <li><b>实验启发</b><span>可先在仿真里实现 hash(SIP,DIP,SPORT,DPORT,Proto) 到 next-hop 的映射。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-08.jpg" alt="Slide 8 distinct rPaths" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">08</span>rPath：让不同 source port 对应不同物理路径</h3>
+            <p>
+              这页进一步强调，SPORT group 不是只在单跳有效；对多跳路径，要把各跳的 group 取交集，得到 rPath。
+              不同 rPath 里的 SPORT 会把流量导向不同 physical paths。
+            </p>
+            <ul class="point-list">
+              <li><b>为什么求交</b><span>一条端到端路径由多跳 next-hop 共同决定，单跳 group 不足以唯一确定全路径。</span></li>
+              <li><b>论文贡献</b><span>Harp 把 ECMP 的隐式随机性转成 host 端可枚举的 path pool。</span></li>
+              <li><b>实验启发</b><span>指标可以包括 rPath 覆盖率、空交集比例、不同 path pool size 下的恢复成功率。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-09.jpg" alt="Slide 9 path pool construction" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">09</span>Path Pool：把 rPath 落成可执行配置</h3>
+            <p>
+              这一页从 rPath 走到实际 path pool。最终条目不是抽象路径名，而是 `(NIC interface, SPORT from rPath)`。
+              NIC 选择上行 leaf，SPORT 控制 ECMP 选择，二者共同决定物理路径。
+            </p>
+            <ul class="point-list">
+              <li><b>图中重点</b><span>Host 有 eth0/eth1 两个上联，配合 8 个 rPath 可以覆盖更多物理路径。</span></li>
+              <li><b>工程做法</b><span>论文实现中 path pool 以 64 ports 为基础扩展，增加低覆盖场景下找到健康路径的概率。</span></li>
+              <li><b>实验启发</b><span>对比 path pool size = 8/16/32/64 时的 path diversity 与 recovery tail latency。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-10.jpg" alt="Slide 10 in-band failure detection basic mechanism" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">10</span>基础检测：used path 如果没有被 reply，就判为故障</h3>
+            <p>
+              这一页讲基本 INSP/RPL 机制。source 给每条 used path 发 inspection message；destination 记录收到过的 path；
+              周期末返回 received paths。source 对照自己用过的路径集合，找出“用过但没被回复”的路径。
+            </p>
+            <ul class="point-list">
+              <li><b>三个时间</b><span>inspection period、reply processing delay、examination period 共同决定检查窗口。</span></li>
+              <li><b>判断粒度</b><span>Harp 判断的是 physical path health，而不是某个 VM connection 是否失败。</span></li>
+              <li><b>实验启发</b><span>原型中要记录每个 path 的 sent time、received time 和 reply bitmap。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-11.jpg" alt="Slide 11 in-band detection no extra network overhead" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">11</span>轻量性：probe 贴在 VM 流量上</h3>
+            <p>
+              这页和 slide 10 图接近，但加了 “No extra network overheads” 的强调。作者要说明 Harp 并不为每个 path 高频发独立探测包，
+              而是把 probe/reply 信息嵌入已有 VM packets。
+            </p>
+            <ul class="point-list">
+              <li><b>带宽开销</b><span>probe 信息约 28B；相对 1500B MTU 是 1.87%，相对 jumbo frame 更低。</span></li>
+              <li><b>覆盖条件</b><span>这种设计依赖 VM traffic 本身，低流量 host pair 会导致 path coverage 不足。</span></li>
+              <li><b>实验启发</b><span>要单独测 traffic rate 对 detection latency 和 P99 recovery 的影响。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-12.jpg" alt="Slide 12 fault tolerance issues" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">12</span>基础机制的问题：误报和漏报</h3>
+            <p>
+              这一页是检测机制的关键转折：单周期判断会遇到两类错误。
+              健康 path 的 INSP 可能丢失或迟到，导致误判为坏；真实坏 path 的早期使用记录可能没被 examination period 覆盖，导致漏判。
+            </p>
+            <ul class="point-list">
+              <li><b>误报</b><span>健康路径因为 probe 丢失或延迟，被 source 误认为 failure。</span></li>
+              <li><b>漏报</b><span>故障路径的关键 INSP 发生在窗口外，reply 没暴露这个事实。</span></li>
+              <li><b>实验启发</b><span>需要注入 probe loss、delay、reordering，而不是只注入 data packet loss。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-13.jpg" alt="Slide 13 multi-cycle examination avoids false positives" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">13</span>多周期窗口：降低健康路径被误判的概率</h3>
+            <p>
+              这页给出具体例子：detection cycle 是 8ms，minimal examination period 是 24ms。
+              换句话说，Harp 不用一个周期的结果直接下结论，而至少看 3 个周期内的 path 活跃状态。
+            </p>
+            <ul class="point-list">
+              <li><b>机制</b><span>examination period 至少为 M*C，同时也要覆盖 inspection period 与 reply processing delay。</span></li>
+              <li><b>好处</b><span>偶发 probe loss/delay 不会立刻触发错误 reroute。</span></li>
+              <li><b>实验启发</b><span>扫 M=1/2/3/4，观察 false positive 与 detection latency 的曲线。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-14.jpg" alt="Slide 14 multi-cycle examination detects faulty path" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">14</span>多周期窗口：也避免漏掉真实故障</h3>
+            <p>
+              这一页展示另一个方向：当 P3 的关键 INSP 在较早时刻发生，短窗口可能看不到它；
+              扩展到 24ms 后，窗口能覆盖那次使用记录，因此可以判断 P3 faulty。
+            </p>
+            <ul class="point-list">
+              <li><b>核心逻辑</b><span>窗口越短越快，但越容易漏掉跨周期事件；窗口越长越稳，但恢复更慢。</span></li>
+              <li><b>设计取舍</b><span>论文选择让 M*C 小于典型 TCP RTO，以避免恢复慢到应用已超时。</span></li>
+              <li><b>实验启发</b><span>可以把 workload 的 RTO/timeout 作为约束，反推合适的 C 与 M。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-15.jpg" alt="Slide 15 fault tolerance advantages" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">15</span>检测机制总结：为什么 Harp 能快</h3>
+            <p>
+              这一页总结 failure detection 的三个优势：知道所有路径状态，提高 path switching 成功率；
+              毫秒级检测周期降低恢复时间；使用 VM traffic 探测，获得较高路径覆盖率。
+            </p>
+            <ul class="point-list">
+              <li><b>不是随机</b><span>Harp 的 reroute 目标是“已知健康路径”，不是随便换一个 port。</span></li>
+              <li><b>不是纯诊断</b><span>它不等待根因定位完成，而是先恢复受影响 VM traffic。</span></li>
+              <li><b>实验启发</b><span>除了 recovery time，也要测一次切换成功率和 path switch 次数分布。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-16.jpg" alt="Slide 16 recovery time percentiles" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">16</span>恢复时间评估：中位数已经进入百毫秒内</h3>
+            <p>
+              这页把 8 次真实故障的 P25、P50、P75、P95 展示出来。
+              关键结论是 P25 小于 66ms，P50 小于 98ms，P75 小于 207ms，P95 在 140ms 到 1280ms 之间。
+            </p>
+            <ul class="point-list">
+              <li><b>读图方式</b><span>不要只看平均值；Harp 的中位数很快，但 P95 仍体现低流量和覆盖不足的尾部问题。</span></li>
+              <li><b>论文论点</b><span>大多数流量能在一个 TCP RTO 左右恢复，满足延迟敏感业务需求。</span></li>
+              <li><b>实验启发</b><span>后续结果应报告 CDF 或 P25/P50/P75/P95/P99，避免只报均值。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-17.jpg" alt="Slide 17 outage time reduction" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">17</span>outage time reduction：对比现有 Pingmesh-based approach</h3>
+            <p>
+              这页把 Harp 与腾讯云已有的 Pingmesh-based approach 对比。
+              现有方案依赖探测和诊断，恢复时间是 10s 到 180s；Harp 则在路径粒度快速绕行，outage time 降低 78.71%-99.97%。
+            </p>
+            <ul class="point-list">
+              <li><b>对比重点</b><span>不是 Pingmesh 不重要，而是它适合定位和运维闭环，不适合亚秒级恢复。</span></li>
+              <li><b>指标含义</b><span>outage time reduction 体现最终业务不可用时间减少，而不只是检测变快。</span></li>
+              <li><b>实验启发</b><span>基线可以设置为“固定诊断延迟后隔离故障”，看 Harp 在不同诊断延迟下的收益。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-18.jpg" alt="Slide 18 VM performance evaluation" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">18</span>VM performance：网络恢复要落到应用层指标</h3>
+            <p>
+              这一页展示开启 Harp 后，TCP RTO count 和 failed TCP connection attempts 的增量明显降低。
+              这说明 Harp 的收益不仅是 path-level monitoring 数据好看，而是减少了 VM 里可观察到的网络失败。
+            </p>
+            <ul class="point-list">
+              <li><b>应用视角</b><span>RTO 和连接失败是租户更关心的指标，比“路径是否恢复”更接近用户体验。</span></li>
+              <li><b>实验设计</b><span>可以跑 Redis、iperf、短连接 RPC 等 workload，记录 RTO、请求失败率和 tail latency。</span></li>
+              <li><b>实验启发</b><span>网络层恢复时间和应用层错误减少应一起报告，才能证明方案有效。</span></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="slide-detail">
+          <img src="assets/slides/slide-19.jpg" alt="Slide 19 conclusion" loading="lazy" />
+          <div class="slide-notes">
+            <h3><span class="slide-index">19</span>结论：Harp 的最终卖点</h3>
+            <p>
+              最后一页回到论文的三大卖点：Harp 已在腾讯云大规模部署两年以上；
+              它能在亚秒级检测并恢复 VPC connectivity；它不依赖特殊硬件，对云应用透明。
+            </p>
+            <ul class="point-list">
+              <li><b>贡献总结</b><span>把 underlay physical paths 变成 host 端可观测、可控制、可重路由的对象。</span></li>
+              <li><b>现实意义</b><span>方案适合 legacy-heavy、规模极大、业务多样的云环境。</span></li>
+              <li><b>实验启发</b><span>未来可以围绕低流量覆盖、SmartNIC 时间戳、网关流量和更复杂 ECMP 配置继续扩展。</span></li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="method">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">04 / 方法一：确定性路径控制</p>
+          <h2>用 UDP source port 操控 ECMP，把物理路径显式化</h2>
+        </div>
+        <p class="section-lede">
+          对一个 host pair 来说，外层 underlay 的源/目的 IP、目的端口、协议基本固定；Harp 主要能改变的是 UDP source port。
+          论文利用 ECMP hash 的线性性质，找出哪些 source port 会走同一条下一跳路径。
+        </p>
+      </div>
+
+      <div class="ecmp-lab">
+        <div class="ecmp-title">
+          <h3>rPath 的构造直觉</h3>
+          <span>同一个 rPath 中的 source port 会导向同一条物理路径；不同 rPath 导向不同路径。</span>
+        </div>
+        <div class="ecmp-stage">
+          <div class="mini-topology" aria-label="ECMP path control 示意图">
+            <div class="mini-line hot ml-a1"></div>
+            <div class="mini-line hot ml-a2"></div>
+            <div class="mini-line alt ml-a3"></div>
+            <div class="mini-line ml-a4"></div>
+            <div class="mini-line hot ml-b1"></div>
+            <div class="mini-line hot ml-b2"></div>
+            <div class="mini-line alt ml-b3"></div>
+            <div class="mini-line ml-b4"></div>
+            <div class="mini-node mini-host mh-a">Host A</div>
+            <div class="mini-node ml-1">Leaf A</div>
+            <div class="mini-node ms-1">Spine 0</div>
+            <div class="mini-node ms-2">Spine 1</div>
+            <div class="mini-node ms-3">Spine 2</div>
+            <div class="mini-node ml-2">Leaf B</div>
+            <div class="mini-node mini-host mh-b">Host B</div>
+          </div>
+          <table class="port-table" aria-label="source port 分组示意">
+            <thead>
+              <tr><th>步骤</th><th>含义</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="code">G<sub>k</sub><sup>i</sup></td>
+                <td>在第 i 跳 switch 上，所有 hash 到下一跳 k 的 UDP source port 集合。</td>
+              </tr>
+              <tr>
+                <td class="code">rPath</td>
+                <td>多跳 switch 上对应 port group 的交集，表示一条可控物理路径。</td>
+              </tr>
+              <tr>
+                <td class="code">(NIC, SPORT)</td>
+                <td>path table 的实际条目。NIC 决定上行 leaf，SPORT 决定后续 ECMP 选择。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="formula">
+          SG<sub>i</sub> := { G<sub>k</sub><sup>i</sup> | 0 ≤ k ≤ N<sub>i</sub> - 1 }<br />
+          G<sub>k</sub><sup>i</sup> := { P<sub>s</sub> | ECMP(P<sub>s</sub> xor hdr<sub>0</sub>) = k }<br />
+          rPath := { P<sub>s</sub> | G<sub>k1</sub><sup>1</sup> ∩ ... ∩ G<sub>ki</sub><sup>i</sup> ... ∩ G<sub>kM-1</sub><sup>M-1</sup> }
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card tone-teal">
+          <h3>为什么这很关键</h3>
+          <p>
+            如果不能确定某个 source port 对应哪条物理路径，失败后换 port 就只是碰运气。
+            Harp 通过 path pool 把“可走路径”从 switch 的隐式 ECMP 结果变成 host 可管理的显式状态。
+          </p>
+        </div>
+        <div class="card tone-coral">
+          <h3>论文承认的边界</h3>
+          <p>
+            ECMP hash 线性主要适用于 intra-DC；inter-DC 或部分 switch 的交集可能为空。
+            Harp 的工程做法是扩大 path pool，使用更多 UDP source port 来提高覆盖概率。
+          </p>
+        </div>
+      </div>
+
+      <div class="slide-gallery" aria-label="ECMP path control slides">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-07.jpg" alt="Slide 7: ECMP source port groups and rPath collection" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 7 / source port group</b>
+            <span>作者用一个小拓扑展示：同一跳 switch 上，不同 SPORT group 会被 ECMP hash 到不同下一跳。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-08.jpg" alt="Slide 8: different rPaths lead flows to distinct paths" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 8 / rPath 区分物理路径</b>
+            <span>跨多跳求交集后，不同 rPath 中的 SPORT 能把流导向不同 physical paths。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-09.jpg" alt="Slide 9: map rPaths to path pool entries" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 9 / 从 rPath 到 path pool</b>
+            <span>实际 path pool 条目是 `(NIC interface, SPORT from rPath)`，这样一项配置就能控制一条物理路径。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="detection">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">05 / 方法二：流映射、检测与重路由</p>
+          <h2>Harp 把 flow 放进 path table，再用 in-band probe 判断路径是否健康</h2>
+        </div>
+        <p class="section-lede">
+          Path control 解决“能不能选择路径”；failure detection 解决“哪条路径还能用”；failure handling 解决“坏了以后怎么切走”。
+        </p>
+      </div>
+
+      <div class="flow-visual">
+        <h3>Flow Mapping 与 offset reroute</h3>
+        <div class="flow-grid">
+          <div>
+            <p class="section-lede">VM flow 先按 inner 5-tuple hash 到 offset table 的一个 slot。</p>
+            <div class="flow-list">
+              <div class="flow-pill">flow0 <span>hash→0</span></div>
+              <div class="flow-pill">flow1 <span>hash→2</span></div>
+              <div class="flow-pill">flow2 <span>hash→62</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="section-lede">offset 初始为 0；故障时对对应 slot 增加 offset。</p>
+            <div class="offset-list">
+              <div class="offset-row">offset0 <span>0</span></div>
+              <div class="offset-row">offset1 <span>0</span></div>
+              <div class="offset-row">offset2 <span>+1</span></div>
+              <div class="offset-row">offset3 <span>0</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="section-lede">path table 条目是实际的 NIC 与 source port。</p>
+            <div class="path-list">
+              <div class="path-row good">PT[0] <span>eth0, 43120</span></div>
+              <div class="path-row good">PT[1] <span>eth1, 44511</span></div>
+              <div class="path-row bad">PT[2] <span>eth0, 50218</span></div>
+              <div class="path-row good">PT[3] <span>eth1, 52741</span></div>
+            </div>
+          </div>
+        </div>
+        <p class="arrow-note">
+          当 PT[2] 对应路径故障，flow1 不再使用 PT[2]，而是通过 offset2=+1 切到 PT[3]。修复后 offset 可归零。
+        </p>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="timeline">
+          <h3>In-band failure detection</h3>
+          <div class="lanes" aria-label="INSP 和 RPL 时序图">
+            <div class="lane-title src">SRC</div>
+            <div class="lane-title dst">DEST</div>
+            <div class="lane src"></div>
+            <div class="lane dst"></div>
+            <div class="msg m1"></div>
+            <div class="msg-label lab1">INSP: p1, Δt</div>
+            <div class="msg m2"></div>
+            <div class="msg-label lab2">INSP: p2, Δt</div>
+            <div class="msg bad m3"></div>
+            <div class="msg-label lab3">INSP: p3 lost</div>
+            <div class="msg reply m4"></div>
+            <div class="msg-label lab4">RPL bitmap: p1,p2</div>
+            <div class="msg m5"></div>
+            <div class="msg-label lab5">next cycle probe</div>
+            <div class="window">examination period: 检查过去一段时间内使用过但未被回复的路径</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="method-step">
+            <div class="step-no">1</div>
+            <div>
+              <h3>发送 inspection message</h3>
+              <p>source host 为每条被使用的 path 周期性插入 probe，包含 <span class="code">path_id</span> 和 <span class="code">inspection_period</span>。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">2</div>
+            <div>
+              <h3>destination 记录活跃路径</h3>
+              <p>收到 probe 后，destination host 记录 path id，并把一段时间内收到过的 path 集合压缩成 bitmap。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">3</div>
+            <div>
+              <h3>source 检查缺失路径</h3>
+              <p>如果某 path 在 examination period 内被 source 使用过，但 destination 的 reply bitmap 中没有它，Harp 将它视为故障。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card tone-violet">
+          <h3>容错窗口：减少误判</h3>
+          <p>
+            Probe 可能丢失、延迟、乱序，reply 也可能丢。Harp 不用单个周期直接判断，而是让 examination period 至少跨越 M 个 detection cycle。
+          </p>
+          <div class="formula">
+            examination_period = max(M * C, inspection_period + reply_processing_delay)
+          </div>
+          <p style="margin-top: 14px;">
+            代价也很清楚：M 越大，误报越少，但故障检测延迟越高。论文生产设置中 cycle 是毫秒量级，并让 M*C 低于典型 TCP RTO。
+          </p>
+        </div>
+        <div class="card tone-green">
+          <h3>轻量实现</h3>
+          <p>
+            Probe 信息约 28B，嵌入 VM packet，不为每个探测单独发包；reply 中的 path id 用 bitmap 压缩，每条 path 只占 1 bit。
+          </p>
+          <div class="metric-row" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+            <div class="metric"><strong>28B</strong><span>单次 probe 信息</span></div>
+            <div class="metric"><strong>1.87%</strong><span>1500B MTU 理论吞吐开销</span></div>
+            <div class="metric"><strong>0.31%</strong><span>9000B jumbo frame 理论开销</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-gallery" aria-label="Failure detection slides">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-10.jpg" alt="Slide 10: Basic in-band failure detection" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 10 / 基础检测规则</b>
+            <span>“used but not replied” 是最核心判断：source 用过的 path，如果 destination 没在 reply bitmap 里返回，就可疑。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-12.jpg" alt="Slide 12: Fault tolerance problems in basic detection" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 12 / 基础机制的两个误判场景</b>
+            <span>单周期检测会把延迟到达的健康 path 判坏，也可能因为窗口没覆盖到早先 probe 而漏掉真实故障。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-13.jpg" alt="Slide 13: Detection cycle and minimal examination period" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 13 / 多周期窗口避免误报</b>
+            <span>示例里 detection cycle 为 8ms，minimal examination period 为 24ms，也就是至少跨 3 个周期。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-14.jpg" alt="Slide 14: Multi-cycle examination detects faulty path" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 14 / 多周期窗口覆盖真实故障</b>
+            <span>当 P3 的 probe 在更早时刻发出且随后失败，扩展窗口能覆盖那次使用记录，从而发现 P3 故障。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-15.jpg" alt="Slide 15: Fault tolerance advantages" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 15 / 机制收益总结</b>
+            <span>作者强调三点：知道所有路径状态、毫秒级周期保证低恢复延迟、借助 VM traffic 提高 path coverage。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="deployment">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">06 / 生产部署经验</p>
+          <h2>真正困难的地方在边界条件：低流量、端主机丢包、动态路由</h2>
+        </div>
+        <p class="section-lede">
+          论文价值不只在算法，也在 Tencent Cloud 两年多部署中暴露出的工程问题。后续做实验时，这些边界条件很适合转化成测试场景。
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card tone-coral">
+          <h3>端主机丢 probe</h3>
+          <p>
+            NIC receive buffer 爆满时，destination host 可能丢掉带 probe 的包。Harp 无法天然区分 in-network loss 与 end-host loss，因此引入 NIC packet loss 信息，避免不必要重路由。
+          </p>
+        </div>
+        <div class="card tone-amber">
+          <h3>CPU 高负载导致排队</h3>
+          <p>
+            Host CPU spike 会让 probe 处理延迟，把 examination period 的窗口向后偏移，造成误判。论文用 trailing milliseconds 的保守跳过来缓解。
+          </p>
+        </div>
+        <div class="card tone-violet">
+          <h3>低流量导致覆盖不足</h3>
+          <p>
+            Harp 主要依赖 VM traffic 做 in-band probe。如果 host pair 很少发包，未使用路径健康状态未知，恢复时可能要多次 path switch 才找到好路径。
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card tone-teal">
+          <h3>动态路由与 ECMP 变化</h3>
+          <p>
+            BGP 收敛、PoD 增删、设备维护都会改变 ECMP group。Harp 的做法是固定 ECMP 配置，另用离线工具周期性检查并更新 rPath 和 source port。
+          </p>
+        </div>
+        <div class="card tone-green">
+          <h3>还能帮助定位问题</h3>
+          <p>
+            论文提到一次 NIC misconfiguration：大量 host 同时观察到通向同一 destination 的路径失败，结合 path health bitmap 模式，运维团队快速定位到目标 host 的一块 NIC。
+          </p>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top: 22px;">
+        <p>
+          这部分对后续实验很重要：不要只测“理想故障下一次切换成功”，还应覆盖 probe 丢失、probe 延迟、低流量、部分路径灰色故障、ECMP 变化后路径池过期等场景。
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="evaluation">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">07 / 实现效果</p>
+          <h2>真实生产故障中，Harp 把秒级/分钟级恢复压到毫秒到亚秒级</h2>
+        </div>
+        <p class="section-lede">
+          论文使用腾讯云生产系统作为评价环境，包含数十万部署 Harp 的服务器、真实 VM workload 和 8 次广泛影响的真实 switch 故障。
+        </p>
+      </div>
+
+      <div class="metric-row">
+        <div class="metric"><strong>295ms</strong><span>监控期内平均 failure recovery time</span></div>
+        <div class="metric"><strong>≤65.5ms</strong><span>8 次故障中最大 P25</span></div>
+        <div class="metric"><strong>≤97.2ms</strong><span>8 次故障中最大 P50</span></div>
+        <div class="metric"><strong>≤1.28s</strong><span>8 次故障中最大 P95</span></div>
+        <div class="metric"><strong>≤13.5MB</strong><span>平均内存开销</span></div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card">
+          <h3>恢复时间分位数</h3>
+          <p class="section-lede">下图按论文报告的“最大值”展示关键分位数，显示中位恢复时间已低于 100ms。</p>
+          <div class="bar-chart">
+            <div class="bar-row"><span>P25 max</span><div class="bar-track"><div class="bar-fill green" style="width: 32%;"></div></div><span>65.5ms</span></div>
+            <div class="bar-row"><span>P50 max</span><div class="bar-track"><div class="bar-fill" style="width: 47%;"></div></div><span>97.2ms</span></div>
+            <div class="bar-row"><span>P75 max</span><div class="bar-track"><div class="bar-fill amber" style="width: 100%;"></div></div><span>206.5ms</span></div>
+            <div class="bar-row"><span>P95 max</span><div class="bar-track"><div class="bar-fill coral" style="width: 62%;"></div></div><span>1.28s</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>应用层收益</h3>
+          <p>
+            论文对比了开启与未开启 Harp 的 VM，在真实故障期间 TCP RTO count 和 failed TCP connection attempts 的增量。
+            开启 Harp 后这两类指标显著下降，说明效果不是只停留在网络层路径统计，而是能减少应用可见失败。
+          </p>
+          <div class="bar-chart">
+            <div class="bar-row"><span>TCP RTO</span><div class="bar-track"><div class="bar-fill coral" style="width: 82%;"></div></div><span>No Harp</span></div>
+            <div class="bar-row"><span>TCP RTO</span><div class="bar-track"><div class="bar-fill green" style="width: 39%;"></div></div><span>Harp</span></div>
+            <div class="bar-row"><span>Conn fail</span><div class="bar-track"><div class="bar-fill coral" style="width: 70%;"></div></div><span>No Harp</span></div>
+            <div class="bar-row"><span>Conn fail</span><div class="bar-track"><div class="bar-fill green" style="width: 18%;"></div></div><span>Harp</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-gallery" aria-label="Evaluation slides">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-16.jpg" alt="Slide 16: Evaluation of failure recovery time percentile charts" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 16 / 分位恢复时间</b>
+            <span>这页展示 8 次真实故障的 P25/P50/P75/P95，核心 takeaway 是 P50 小于 98ms，P75 小于 207ms。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-17.jpg" alt="Slide 17: Outage time reduction with Harp" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 17 / outage time reduction</b>
+            <span>作者把 Harp 与 Tencent Cloud 现有 Pingmesh-based approach 对比，结论是 outage time 降低 78.71%-99.97%。</span>
+          </figcaption>
+        </figure>
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-18.jpg" alt="Slide 18: Evaluation of VM performance" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 18 / VM 层性能改善</b>
+            <span>TCP RTO 和 failed TCP connection attempts 显著减少，说明 Harp 对租户应用层也有可观察收益。</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="evaluation-table-wrap" style="margin-top: 22px;">
+        <table class="evaluation-table">
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Network failure case</th>
+              <th>W/O Harp</th>
+              <th>Harp P25</th>
+              <th>Harp P50</th>
+              <th>Harp P75</th>
+              <th>Harp P95</th>
+              <th>Harp P99</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>Spine switch hardware error</td><td>10 s</td><td>31.0 ms</td><td>71.4 ms</td><td>206.3 ms</td><td>0.56 s</td><td>2.05 s</td></tr>
+            <tr><td>2</td><td>Spine switch hardware error</td><td>12 s</td><td>35.3 ms</td><td>48.0 ms</td><td>56.4 ms</td><td>0.14 s</td><td>0.78 s</td></tr>
+            <tr><td>3</td><td>Spine switch hardware error</td><td>15 s</td><td>30.2 ms</td><td>74.3 ms</td><td>205.5 ms</td><td>0.42 s</td><td>3.19 s</td></tr>
+            <tr><td>4</td><td>Core switch hardware error</td><td>25 s</td><td>43.7 ms</td><td>97.2 ms</td><td>206.5 ms</td><td>0.64 s</td><td>3.03 s</td></tr>
+            <tr><td>5</td><td>Core switch abnormal shutdown</td><td>51 s</td><td>45.0 ms</td><td>65.9 ms</td><td>206.1 ms</td><td>1.28 s</td><td>3.0 s</td></tr>
+            <tr><td>6</td><td>Core switch hardware error</td><td>103 s</td><td>34.6 ms</td><td>49.5 ms</td><td>57.2 ms</td><td>0.36 s</td><td>1.25 s</td></tr>
+            <tr><td>7</td><td>Core switch hardware error</td><td>180 s</td><td>65.5 ms</td><td>65.5 ms</td><td>65.5 ms</td><td>0.65 s</td><td>3.54 s</td></tr>
+            <tr><td>8</td><td>DCI switch hardware error</td><td>20 s</td><td>33.6 ms</td><td>80.7 ms</td><td>205.5 ms</td><td>0.44 s</td><td>1.48 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="result-band">
+        <div class="result-card">
+          <h3>为什么仍然有 P99 长尾</h3>
+          <p>
+            论文解释长尾主要来自低流量：如果故障发生时某 host pair 几秒内没有 VM packet，Harp 就无法立刻通过 in-band probe 发现；
+            等流量恢复后才开始探测和切换。
+          </p>
+        </div>
+        <div class="result-card">
+          <h3>对比 Pingmesh-like baseline</h3>
+          <p>
+            Baseline 依赖 probe packet drop rate 监控和后续诊断。Harp 的优势在于 path 粒度更细、覆盖 VM 实际流量，并且能在诊断完成前直接改变路径。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="future">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">08 / 局限、展望与后续实验路线</p>
+          <h2>未来可以围绕“更准的路径状态”和“更广的路径控制”继续展开</h2>
+        </div>
+        <p class="section-lede">
+          Harp 的设计非常工程化：它已经在现网有效，但论文也留下了明确的优化方向，适合作为后续实验的切入口。
+        </p>
+      </div>
+
+      <div class="roadmap">
+        <div class="card tone-teal">
+          <h3>SmartNIC 时间戳</h3>
+          <p>
+            用硬件时间戳测量精确排队延迟，修正 examination period 的偏移，降低 CPU spike 下的误判。
+          </p>
+          <div class="tag-list"><span class="tag">false positive</span><span class="tag">queueing delay</span></div>
+        </div>
+        <div class="card tone-green">
+          <h3>负载感知选路</h3>
+          <p>
+            如果能准确测量路径传输延迟，就可以从“只绕开坏路径”进一步走向“选择更轻载路径”。
+          </p>
+          <div class="tag-list"><span class="tag">load balancing</span><span class="tag">latency</span></div>
+        </div>
+        <div class="card tone-violet">
+          <h3>网关与非统一 ECMP</h3>
+          <p>
+            对 gateway cluster 或 ECMP 配置不统一的 switch，论文计划结合 DSCP 和 ECMP group 控制路径。
+          </p>
+          <div class="tag-list"><span class="tag">DSCP</span><span class="tag">gateway traffic</span></div>
+        </div>
+        <div class="card tone-amber">
+          <h3>低流量覆盖增强</h3>
+          <p>
+            低流量是恢复长尾的核心来源。可以实验少量主动 probe、临时重定向 probe packet、或按风险自适应 probe。
+          </p>
+          <div class="tag-list"><span class="tag">coverage</span><span class="tag">tail latency</span></div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div class="card">
+          <h3>建议复现实验 1：核心机制仿真</h3>
+          <p>
+            建一个 fat-tree 或 Clos 拓扑模型，模拟 ECMP hash、source port path pool、flow mapping 和故障路径集合。
+            对比 Harp、随机换 port、Pingmesh-like 延迟恢复三种策略。
+          </p>
+          <div class="tag-list">
+            <span class="tag">path pool size</span>
+            <span class="tag">failure ratio</span>
+            <span class="tag">path switch count</span>
+            <span class="tag">P50/P95/P99</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>建议复现实验 2：检测窗口与误判</h3>
+          <p>
+            控制 detection cycle C、容错倍数 M、probe loss、probe delay、reply loss，测 false positive、false negative 与恢复时间的 trade-off。
+          </p>
+          <div class="tag-list">
+            <span class="tag">M*C</span>
+            <span class="tag">probe loss</span>
+            <span class="tag">reply delay</span>
+            <span class="tag">accuracy</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-focus">
+        <figure class="slide-panel">
+          <img src="assets/slides/slide-19.jpg" alt="Slide 19: Harp conclusion" loading="lazy" />
+          <figcaption class="slide-caption">
+            <b>Slide 19 / 作者最终想留下的结论</b>
+            <span>Harp 已在腾讯云部署两年以上；它能在亚秒级恢复 VPC connectivity，不需要特殊硬件，并且对云应用透明。</span>
+          </figcaption>
+        </figure>
+        <div class="card tone-teal">
+          <h3>对后续研究最有价值的抽象</h3>
+          <p>
+            Harp 把“底层物理路径”提升为 host 端可观测、可控制、可快速重映射的对象。后续工作可以沿着这个抽象继续做：
+            更好的路径健康推断、更好的低流量覆盖、更广的 path-control 适配，以及面向不同 workload 的自适应检测周期。
+          </p>
+          <div class="tag-list">
+            <span class="tag">observable physical paths</span>
+            <span class="tag">controllable ECMP</span>
+            <span class="tag">adaptive probing</span>
+            <span class="tag">production-ready recovery</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top: 22px;">
+        <p>
+          一句话概括：Harp 的贡献不是发明“多路径”，而是把云 VPC 里原本隐式、随机、难观测的 ECMP 路径变成 host 端可控制、可监测、可快速切换的对象。
+          后续实验最好围绕这个抽象展开。
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <strong>材料来源</strong>
+    <div class="foot-links">
+      <a href="nsdi26-hu-jiayu.pdf">论文 PDF：nsdi26-hu-jiayu.pdf</a>
+      <a href="nsdi26_slides-hu-jiayu.pdf">Slides：nsdi26_slides-hu-jiayu.pdf</a>
+    </div>
+    <p style="margin-top: 12px;">
+      本页为论文工作解读与实验规划辅助材料，图示为根据论文机制重新绘制的说明图。
+    </p>
+  </footer>
+</body>
+</html>
