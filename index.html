@@ -1407,6 +1407,7 @@
         <a href="#detection">检测</a>
         <a href="#deployment">部署</a>
         <a href="#evaluation">效果</a>
+        <a href="#video">视频</a>
         <a href="#resources">资源</a>
         <a href="#future">展望</a>
       </nav>
@@ -2423,10 +2424,156 @@
       </div>
     </section>
 
+    <section class="section" id="video">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">08 / 视频讲稿与讲解方案</p>
+          <h2>这段 NSDI talk 的讲法，是一条从业务痛点到生产验证的工程故事线</h2>
+        </div>
+        <p class="section-lede">
+          我把视频讲稿整理成了中英对照版，并做了术语校订：ASR 中的 Hub/Hop 统一为 Harp，毫秒单位和 Pingmesh、MPTCP 等名词也按论文语境修正。
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card tone-teal">
+          <h3>讲稿文件</h3>
+          <p>
+            完整讲稿按时间戳切成 147 段，每段包含英文整理稿和中文译文，适合做组会讲稿、字幕校对或二次录制提词。
+          </p>
+          <a class="resource-link" href="docs/video-transcript-bilingual.md">
+            <b>中英对照讲稿 Markdown</b>
+            <span>docs/video-transcript-bilingual.md</span>
+          </a>
+        </div>
+        <div class="card tone-green">
+          <h3>视频来源</h3>
+          <p>
+            原视频来自 USENIX/YouTube。由于命令行下载受登录校验限制，本次整理使用同内容的 B 站镜像下载后生成中文配音，并从 pipeline 的结构化输出整理文本。
+          </p>
+          <div class="tag-list">
+            <span class="tag">YouTube vpLa_uEHa3k</span>
+            <span class="tag">BV1jg7z6DEVN</span>
+            <span class="tag">147 segments</span>
+          </div>
+        </div>
+        <div class="card tone-amber">
+          <h3>讲解定位</h3>
+          <p>
+            这不是“逐页念 slides”，而是把 Harp 讲成一个设计推理：为什么传统定位太慢，为什么 source port 可以控制路径，为什么 in-band probe 能更贴近真实业务。
+          </p>
+          <div class="tag-list">
+            <span class="tag">problem first</span>
+            <span class="tag">mechanism second</span>
+            <span class="tag">evidence last</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="story-board" style="margin-top: 22px;">
+        <div class="story-card">
+          <div class="story-no">1</div>
+          <h3>00:18-02:50</h3>
+          <p><b>先立问题。</b> 从 VPC 基础设施和腾讯云一年故障数据讲起，让听众先接受“物理网络故障会影响租户应用”。</p>
+        </div>
+        <div class="story-card">
+          <div class="story-no">2</div>
+          <h3>02:50-05:54</h3>
+          <p><b>再定标准。</b> 快速恢复、兼容旧设备、应用透明，这三条约束决定了 Harp 不能依赖慢诊断或改应用协议。</p>
+        </div>
+        <div class="story-card">
+          <div class="story-no">3</div>
+          <h3>05:55-20:42</h3>
+          <p><b>拆开机制。</b> 先讲 path control 如何把 ECMP 路径变成可控对象，再讲 in-band detection 如何用真实业务包确认路径健康。</p>
+        </div>
+        <div class="story-card">
+          <div class="story-no">4</div>
+          <h3>20:43-23:39</h3>
+          <p><b>最后闭环。</b> 用腾讯云真实故障数据、恢复时间分位数和 VM 层指标证明：机制不是仿真，而是现网有效。</p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 22px;">
+        <div>
+          <h3>如果要复讲这段 talk，可以按 6 步展开</h3>
+          <div class="method-step">
+            <div class="step-no">01</div>
+            <div>
+              <h3>把听众拉到云厂商视角</h3>
+              <p>开场不要先讲 Harp，而是先问：VPC 网络的物理故障为什么会变成租户应用看到的超时？</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">02</div>
+            <div>
+              <h3>用三条约束过滤方案</h3>
+              <p>低恢复时间、兼容 IPv4 旧设备、对应用透明。讲清这三条，后面的设计选择就自然了。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">03</div>
+            <div>
+              <h3>先给一句话系统图</h3>
+              <p>Harp 在 VPC infrastructure layer，把探测消息放入 underlay header，并通过改 UDP source port 切换 ECMP 路径。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">04</div>
+            <div>
+              <h3>用 path pool 解释“可控”</h3>
+              <p>不要从公式开始，先讲 host pair、RPath、egress-port group，再说明 source port 如何把流映射到不同物理路径。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">05</div>
+            <div>
+              <h3>用 probe/reply 解释“可观测”</h3>
+              <p>把 inspection message 和 reply message 当成一个双向账本：源端记自己用了哪些路径，目的端回传实际收到哪些路径。</p>
+            </div>
+          </div>
+          <div class="method-step">
+            <div class="step-no">06</div>
+            <div>
+              <h3>用生产数据收束</h3>
+              <p>最后只保留 3 个数字：P50 小于 98 ms、P75 小于 207 ms、outage time 降低 78.71%-99.97%。</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card tone-violet">
+            <h3>讲解时最容易卡住的点</h3>
+            <ul class="point-list">
+              <li><b>RPath</b><span>它不是完整路径本身，而是由多跳 egress-port group 交集得到的路径控制抽象。</span></li>
+              <li><b>source port</b><span>Harp 不是随便改端口，而是利用 underlay UDP source port 影响 ECMP hash。</span></li>
+              <li><b>in-band</b><span>探测消息跟随 VM 真实流量，不另发 probe 包，因此能覆盖业务实际使用的路径。</span></li>
+              <li><b>误判处理</b><span>多 detection cycle 的 examination period 是为了抵抗拥塞延迟、乱序和偶发丢包。</span></li>
+            </ul>
+          </div>
+
+          <div class="card tone-teal" style="margin-top: 22px;">
+            <h3>中英对照摘录</h3>
+            <p><b>EN</b> Harp uses an in-band failure detection mechanism with three steps.</p>
+            <p><b>ZH</b> Harp 使用一种带内故障检测机制，分为 3 个步骤。</p>
+            <p><b>EN</b> Harp can combine the link interface and the egress port from an RPath to control an end-to-end physical path.</p>
+            <p><b>ZH</b> Harp 可以把链路接口与 RPath 中的出端口结合起来，控制端到端物理路径。</p>
+            <p><b>EN</b> Harp reduces VPC network outage time by 78.71% to 99.97%.</p>
+            <p><b>ZH</b> Harp 将 VPC 网络中断时间降低了 78.71% 到 99.97%。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top: 22px;">
+        <p>
+          复讲建议：前 5 分钟只讲“问题和约束”，中间 12 分钟讲 path control 与 in-band detection 两个机制，最后 3 分钟只讲生产数据和局限。这样听众会先理解设计压力，再理解 Harp 为什么选择这套工程实现。
+        </p>
+      </div>
+    </section>
+
     <section class="section" id="resources">
       <div class="section-head">
         <div>
-          <p class="section-kicker">08 / 源码、链接与可部署方案</p>
+          <p class="section-kicker">09 / 源码、链接与可部署方案</p>
           <h2>官方资料已公开，但未发现 Harp 的官方开源实现</h2>
         </div>
         <p class="section-lede">
@@ -2560,7 +2707,7 @@
     <section class="section" id="future">
       <div class="section-head">
         <div>
-          <p class="section-kicker">09 / 局限、展望与后续实验路线</p>
+          <p class="section-kicker">10 / 局限、展望与后续实验路线</p>
           <h2>未来可以围绕“更准的路径状态”和“更广的路径控制”继续展开</h2>
         </div>
         <p class="section-lede">
@@ -2664,6 +2811,7 @@
     <div class="foot-links">
       <a href="nsdi26-hu-jiayu.pdf">论文 PDF：nsdi26-hu-jiayu.pdf</a>
       <a href="nsdi26_slides-hu-jiayu.pdf">Slides：nsdi26_slides-hu-jiayu.pdf</a>
+      <a href="docs/video-transcript-bilingual.md">视频讲稿：docs/video-transcript-bilingual.md</a>
     </div>
     <p style="margin-top: 12px;">
       本页为论文工作解读与实验规划辅助材料，图示为根据论文机制重新绘制的说明图。
